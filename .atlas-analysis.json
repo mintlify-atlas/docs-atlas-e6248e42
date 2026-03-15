@@ -1,0 +1,97 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "BuildCharts",
+  "projectDescription": "A CLI tool for defining build intent in declarative metadata and generating Docker Buildx Bake plans from OCI-hosted chart templates.",
+  "theme": "maple",
+  "primaryColor": "#7718BC",
+  "lightColor": "#7718BC",
+  "darkColor": "#7718BC",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Getting started",
+            "pages": [
+              "index",
+              "install",
+              "quickstart",
+              "considerations"
+            ]
+          },
+          {
+            "group": "Core features",
+            "pages": [
+              "core-features/scaffolding",
+              "core-features/metadata",
+              "core-features/generate",
+              "core-features/docker-bake",
+              "core-features/summary",
+              "charts",
+              "core-features/lock-files",
+              "core-features/plugins"
+            ]
+          },
+          {
+            "group": "How-to guides",
+            "pages": [
+              "how-to/define-build-stages",
+              "how-to/using-outputs",
+              "how-to/handle-dependencies"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/how-it-works",
+              "guides/examples",
+              "guides/github-actions"
+            ]
+          },
+          {
+            "group": "Plugins",
+            "pages": [
+              "reference/plugin-nuget-authenticate",
+              "reference/plugin-testcontainers-dind"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/cli"
+            ]
+          },
+          {
+            "group": "Troubleshooting",
+            "pages": [
+              "troubleshooting/buildx-history",
+              "troubleshooting/common-issues"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Declarative build metadata in build.yml — separate intent from implementation",
+    "OCI-hosted versioned chart templates distributed via Docker Hub registries",
+    "Docker Buildx Bake plan generation from chart + metadata combinations",
+    "Built-in scaffolding (buildcharts init) for .NET repositories",
+    "Lock file support for pinned chart digests and drift detection",
+    "Plugin system for extending generation (NuGetAuthenticate, TestcontainersDinD)",
+    "Matrix expansion for multi-platform builds",
+    "CI/CD integration with GitHub Actions and Azure DevOps summary exports"
+  ],
+  "publicApiSurface": [
+    "buildcharts init",
+    "buildcharts update",
+    "buildcharts generate [--use-inline-dockerfiles] [--ignore-lock] [--verbose]",
+    "buildcharts pull <reference> [--untar] [--untardir <DIR>] [--output <OUTPUT>]",
+    "buildcharts summary",
+    "buildcharts version",
+    "NuGetAuthenticate@v1 plugin",
+    "TestcontainersDinD@v1 plugin",
+    "build.yml schema (version, variables, plugins, targets, types)"
+  ]
+}
