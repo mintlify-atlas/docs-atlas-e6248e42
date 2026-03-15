@@ -1,80 +1,183 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Get started with BuildCharts in .NET repositories using the built-in chart set."
 ---
 
-## Get started in three steps
+## Prerequisites
 
-Get your documentation site running locally and make your first customization.
+- Docker with `buildx`
+- BuildCharts [installed](/install) locally or globally
+- A repository root that contains a `.sln` or `.slnx` file if you want to use `buildcharts init`
 
-### Step 1: Set up your local environment
+## Get up and running
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+<Steps>
+  <Step title="Scaffold the repository">
+    Run `buildcharts init` from your repository root:
 
-### Step 2: Deploy your changes
+    ```bash
+    buildcharts init
+    ```
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    In a .NET repository, this command creates:
+    - `build.yml` — your build metadata file
+    - `charts/buildcharts/Chart.yaml` — the chart dependency file
+    - `.github/workflows/buildcharts.yml` — a GitHub Actions workflow, when the Git remote points to GitHub
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    <Note>
+      `init` currently supports .NET repositories only.
+    </Note>
+  </Step>
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+  <Step title="Understand the built-in .NET charts">
+    BuildCharts ships with first-class .NET charts for common stage types. These give you working defaults before you introduce your own chart ecosystem.
 
-### Step 3: Go live
+    | Chart alias | What it runs |
+    |---|---|
+    | `build` | `dotnet build` |
+    | `test` | `dotnet test` and prepares test artifacts |
+    | `nuget` | `dotnet pack` and prepares package output |
+    | `publish` | `dotnet publish` |
+    | `docker` | Publishes the app and assembles the runtime image |
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    The full built-in chart set is documented at [buildcharts/charts dotnet](https://github.com/buildcharts/charts/tree/main/dotnet).
+  </Step>
+
+  <Step title="Review the Chart.yaml dependency file">
+    The scaffolded `charts/buildcharts/Chart.yaml` maps target aliases in `build.yml` to the built-in .NET charts hosted on Docker Hub:
+
+    ```yaml
+    apiVersion: v2
+    name: buildcharts
+    version: 0.0.1
+    description: A meta-chart to define build pipeline targets and templates
+    type: application
+
+    dependencies:
+      - name: dotnet-build
+        alias: build
+        version: 0.0.1
+        repository: oci://registry-1.docker.io/buildcharts
+
+      - name: dotnet-docker
+        alias: docker
+        version: 0.0.1
+        repository: oci://registry-1.docker.io/buildcharts
+
+      - name: dotnet-nuget
+        alias: nuget
+        version: 0.0.1
+        repository: oci://registry-1.docker.io/buildcharts
+
+      - name: dotnet-publish
+        alias: publish
+        version: 0.0.1
+        repository: oci://registry-1.docker.io/buildcharts
+
+      - name: dotnet-test
+        alias: test
+        version: 0.0.1
+        repository: oci://registry-1.docker.io/buildcharts
+    ```
+  </Step>
+
+  <Step title="Review the generated build.yml">
+    The scaffolded `build.yml` defines build variables and targets for your solution. A typical file looks like this:
+
+    ```yaml
+    version: v1beta
+
+    variables:
+      - VERSION
+      - COMMIT
+
+    targets:
+      buildcharts.sln:
+        - type: build
+          with:
+            base: mcr.microsoft.com/dotnet/sdk:10.0
+
+        - type: docker
+          with:
+            base: mcr.microsoft.com/dotnet/runtime:10.0
+            tags: ["docker.io/eddietisma/dotnet-docker:${VERSION}-${COMMIT}"]
+    ```
+
+    You must define exactly one `build` target somewhere in `targets`.
+
+    <Tip>
+      You can combine `build` and `test` on the same solution target. Because `dotnet build` and `dotnet test` can run directly against a solution, the solution acts as the shared source for both stages:
+
+      ```yaml
+      targets:
+        buildcharts.sln:
+          type: [build, test]
+          with:
+            base: mcr.microsoft.com/dotnet/sdk:10.0
+      ```
+    </Tip>
+  </Step>
+
+  <Step title="Create a lock file">
+    Run `buildcharts update` to resolve chart dependencies and write a lock file with pinned digests:
+
+    ```bash
+    buildcharts update
+    ```
+
+    This creates `charts/buildcharts/Chart.lock`. The lock file lets `buildcharts generate` detect drift and makes your builds deterministic even if chart tags move.
+
+    <Note>
+      `buildcharts generate` works without a lock file, but using one is strongly recommended.
+    </Note>
+  </Step>
+
+  <Step title="Generate and run the Bake plan">
+    Set your build variables and run `buildcharts generate` to produce the Docker Buildx Bake plan, then execute it:
+
+    <CodeGroup>
+
+    ```bash bash
+    export VERSION=1.0.0
+    export COMMIT=$(git rev-parse HEAD)
+
+    buildcharts generate
+    docker buildx bake --file .buildcharts/docker-bake.hcl
+    ```
+
+    ```powershell powershell
+    $env:VERSION = "1.0.0"
+    $env:COMMIT = (git rev-parse HEAD)
+
+    buildcharts generate
+    docker buildx bake --file .buildcharts/docker-bake.hcl
+    ```
+
+    </CodeGroup>
+
+    `buildcharts generate` writes the plan to `.buildcharts/docker-bake.hcl`. Docker Buildx reads that file and executes your build targets.
+  </Step>
+</Steps>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="How it works" icon="gears" href="/guides/how-it-works">
+    Learn how the generation flow turns chart templates and metadata into a Bake plan.
+  </Card>
+  <Card title="GitHub Actions" icon="github" href="/guides/github-actions">
+    Configure a BuildCharts workflow for your GitHub Actions pipeline.
+  </Card>
+  <Card title="Metadata" icon="file-lines" href="/core-features/metadata">
+    Understand all available fields in `build.yml`.
+  </Card>
+  <Card title="Lock files" icon="lock" href="/core-features/lock-files">
+    Learn how lock files pin chart digests and protect against drift.
+  </Card>
+  <Card title="Plugins" icon="plug" href="/core-features/plugins">
+    Enable built-in plugins for credentials and local configuration.
+  </Card>
+  <Card title="Install" icon="download" href="/install">
+    Install the BuildCharts CLI.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

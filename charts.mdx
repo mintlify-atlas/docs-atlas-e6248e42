@@ -1,0 +1,240 @@
+---
+title: "Charts"
+description: "Reusable, versioned pipeline templates distributed as OCI artifacts."
+---
+
+BuildCharts resolves stage implementations from OCI-hosted charts declared in `charts/buildcharts/Chart.yaml`.
+
+## What charts are
+
+Charts are how BuildCharts separates build intent from build implementation:
+
+- `build.yml` says **what** to build
+- Charts say **how** that stage runs
+
+This lets multiple repositories share the same versioned stage implementations without copying pipeline logic into every repository. Each chart dependency provides the implementation for a stage type such as `build`, `test`, `nuget`, or `docker`, and repositories opt into those stages by alias instead of embedding the stage logic themselves.
+
+That central model matters when you want to manage pipeline behavior across many repositories. You update the chart once, publish a new version, and let repositories adopt it through normal dependency updates instead of editing CI definitions repo by repo.
+
+<Tip>
+  This is similar to Helm charts in one important way: both use versioned chart metadata and both can be distributed through OCI registries. The difference is what the chart configures. Helm charts describe how an application is deployed to Kubernetes. BuildCharts charts describe how build stages are generated into a Docker Bake plan for CI and local builds.
+</Tip>
+
+## Declare stage aliases in `Chart.yaml`
+
+BuildCharts uses a Helm-style chart file with dependency aliases:
+
+```yaml
+apiVersion: v2
+name: buildcharts
+version: 0.0.1
+description: A meta-chart to define build pipeline targets and templates
+type: application
+
+dependencies:
+  - name: dotnet-build
+    alias: build
+    version: 0.0.1
+    repository: oci://registry-1.docker.io/buildcharts
+
+  - name: dotnet-test
+    alias: test
+    version: 0.0.1
+    repository: oci://registry-1.docker.io/buildcharts
+
+  - name: dotnet-nuget
+    alias: nuget
+    version: 0.0.1
+    repository: oci://registry-1.docker.io/buildcharts
+
+  - name: dotnet-docker
+    alias: docker
+    version: 0.0.2
+    repository: oci://registry-1.docker.io/buildcharts
+```
+
+Each dependency requires:
+
+| Field | Description |
+| --- | --- |
+| `name` | The chart artifact name in the registry |
+| `alias` | The type name you use in `build.yml` targets |
+| `version` | The chart version tag |
+| `repository` | The OCI registry URL |
+
+BuildCharts resolves each dependency as `repository/name:version`.
+
+## Alias mapping
+
+The alias you declare in `Chart.yaml` is the same value you use in the `type` field in `build.yml`:
+
+```yaml
+# Chart.yaml
+dependencies:
+  - name: dotnet-docker
+    alias: docker
+    version: 0.0.2
+    repository: oci://registry-1.docker.io/buildcharts
+```
+
+```yaml
+# build.yml
+targets:
+  src/App/App.csproj:
+    type: docker
+```
+
+If `docker` is not declared as an alias in `Chart.yaml`, `buildcharts generate` fails with a validation error.
+
+## Pulling a chart directly
+
+Use `buildcharts pull` when you want to inspect a single chart:
+
+<CodeGroup>
+
+```bash By tag
+buildcharts pull oci://registry-1.docker.io/buildcharts/dotnet-build:0.0.1 --untar
+```
+
+```bash By digest
+buildcharts pull oci://registry-1.docker.io/buildcharts/dotnet-build@sha256:...
+```
+
+</CodeGroup>
+
+## Container registry
+
+Each chart dependency in `Chart.yaml` points to a repository in an OCI-compliant container registry:
+
+```yaml
+repository: oci://registry-1.docker.io/buildcharts
+```
+
+BuildCharts does not call a separate BuildCharts backend or package server. When you run `buildcharts update`, `buildcharts pull`, or `buildcharts generate`, BuildCharts resolves the chart reference against that registry and pulls the chart content from there.
+
+Authentication is registry authentication. You authenticate to the container registry that stores the chart.
+
+### Authenticate to private registries
+
+For public registries, BuildCharts can pull charts without credentials. For private registries, `buildcharts pull`, `buildcharts update`, and `buildcharts generate` need valid registry credentials.
+
+BuildCharts reuses Docker credentials instead of introducing a separate auth model. It reads Docker config from:
+- `DOCKER_CONFIG/config.json`
+- `~/.docker/config.json`
+
+The current implementation supports `credHelpers`, `auths`, and `credsStore`.
+
+The common path is:
+
+<Steps>
+  <Step title="Authenticate to the registry">
+    Use Docker or the registry's normal Docker-compatible login flow.
+  </Step>
+  <Step title="Let Docker store credentials">
+    Docker writes credentials or helper configuration to `~/.docker/config.json`.
+  </Step>
+  <Step title="Run BuildCharts">
+    BuildCharts reads and reuses those credentials automatically.
+  </Step>
+</Steps>
+
+<Note>
+  Azure Container Registry is handled explicitly. BuildCharts supports the Azure-style token shapes for `.azurecr.io`, so Azure-backed Docker auth flows work as long as credentials end up in Docker's config or helper chain.
+</Note>
+
+## Lock files
+
+BuildCharts supports an optional `charts/buildcharts/Chart.lock` file for more repeatable builds.
+
+When you run `buildcharts update`, BuildCharts resolves chart digests and writes that lock file. If the lock file exists, `buildcharts generate` uses it to detect dependency drift before rendering the Bake plan.
+
+If the lock file and the resolved chart state do not match, generation stops with a discrepancy warning and tells you to refresh the lock file. If it does not exist, generation still works using the current registry tags instead of pinned digests.
+
+See [Lock files](/core-features/lock-files) for details.
+
+## What ORAS is doing here
+
+BuildCharts uses the [ORAS C# client library](https://github.com/oras-project/oras-dotnet) to talk to the registry and pull chart content. ORAS stands for OCI Registry As Storage.
+
+In practice, `buildcharts` acts as an embedded ORAS client when it consumes charts:
+
+1. The chart is stored in the registry as an OCI artifact
+2. BuildCharts resolves the manifest and digest
+3. BuildCharts fetches the chart blob
+4. BuildCharts unpacks it into `.buildcharts`
+
+You do not need to install the ORAS CLI yourself. Registry access is built into the `buildcharts` CLI.
+
+BuildCharts is also not tied to ORAS as the publishing tool. It consumes OCI artifacts by registry, repository, tag, and digest, so teams can publish compatible chart artifacts with ORAS, Helm, or another OCI-capable CLI.
+
+## Trust and integrity
+
+If you want to secure your chart supply chain, treat charts like other OCI artifacts.
+
+<AccordionGroup>
+  <Accordion title="Digest pinning">
+    `Chart.lock` is the first line of defense. It pins the resolved digest for each chart dependency so `buildcharts generate` can detect drift between `Chart.yaml`, `Chart.lock`, and the current registry manifest digest.
+
+    That improves reproducibility, but digest pinning alone does not prove who published the artifact.
+  </Accordion>
+  <Accordion title="Signing">
+    BuildCharts does not implement its own signing or trust system. If you want signed charts, use OCI-native signing tools outside of BuildCharts:
+
+    - [Notation](https://notaryproject.dev/)
+    - [Cosign](https://docs.sigstore.dev/cosign/overview/)
+
+    These tools let you sign OCI artifacts in the registry and verify them as part of your supply-chain policy.
+  </Accordion>
+  <Accordion title="Repository governance">
+    Keep BuildCharts OCI templates in a dedicated repository and protect it with:
+
+    - Branch protection
+    - Required pull requests
+    - Mandatory reviews
+    - Controlled publishing to the target registry
+
+    This gives teams one central place to review and approve changes to shared build logic before they are published and consumed by many repositories.
+  </Accordion>
+  <Accordion title="Validation and scanning">
+    Enforce automated quality gates before publishing chart artifacts. Typical checks include:
+
+    - CI validation for chart packaging and publishing rules
+    - Dockerfile linting
+    - Static analysis
+    - Policy checks
+    - Central Dockerfile and image scanning
+
+    This is one of the main benefits of centralized charts: platform teams can validate and scan shared OCI templates once in the chart pipeline and publish only approved versions.
+  </Accordion>
+</AccordionGroup>
+
+### Recommended model
+
+A practical model for teams using private or shared charts:
+
+<Steps>
+  <Step title="Publish to a controlled registry">
+    Publish charts to an OCI registry your team controls.
+  </Step>
+  <Step title="Sign published artifacts">
+    Sign chart artifacts with Notation or Cosign after publishing.
+  </Step>
+  <Step title="Pin digests">
+    Run `buildcharts update` to pin digests in `Chart.lock`.
+  </Step>
+  <Step title="Verify before promotion">
+    Verify signatures before promoting or consuming chart artifacts.
+  </Step>
+  <Step title="Attest produced images">
+    Generate provenance and SBOM attestations for produced images in the Buildx execution layer.
+  </Step>
+</Steps>
+
+<Warning>
+  BuildCharts currently does not sign charts, verify signatures, manage trust stores or policy, or generate SBOMs for pulled chart artifacts. Those controls belong in your chart publishing pipeline, registry policy, and image build policy.
+</Warning>
+
+## Related pages
+
+- [Lock files](/core-features/lock-files)
+- [Metadata (`build.yml`)](/core-features/metadata)

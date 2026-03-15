@@ -1,0 +1,66 @@
+---
+title: "Install"
+description: "Install the BuildCharts CLI and verify that your environment is ready."
+---
+
+## Prerequisites
+
+Before you install BuildCharts, make sure you have the following:
+
+- **Docker with `buildx`** — required to execute the generated Bake plans
+- **.NET 10 SDK** — required to install BuildCharts as a .NET tool
+
+## Installation
+
+<Steps>
+  <Step title="Choose an installation method">
+    You can install BuildCharts as a global tool available everywhere in your shell, or as a local tool pinned to a specific repository.
+
+    <Tabs>
+      <Tab title="Global">
+        Install the tool globally so the `buildcharts` command is available in any directory:
+
+        ```bash
+        dotnet tool install --global dotnet-buildcharts
+        ```
+
+        This makes `buildcharts` available in your shell immediately after installation.
+      </Tab>
+      <Tab title="Local (tool manifest)">
+        Install the tool locally to pin the CLI version to a specific repository. This is useful for teams that want reproducible builds.
+
+        If you don't already have a tool manifest, create one first:
+
+        ```bash
+        dotnet new tool-manifest
+        ```
+
+        Then install BuildCharts into the manifest:
+
+        ```bash
+        dotnet tool install dotnet-buildcharts
+        ```
+
+        Anyone who clones the repository can restore the tool by running:
+
+        ```bash
+        dotnet tool restore
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+
+  <Step title="Verify the installation">
+    Confirm that the CLI is installed and working:
+
+    ```bash
+    buildcharts version
+    ```
+
+    You should see the installed version printed to your terminal.
+  </Step>
+</Steps>
+
+<Note>
+  For considerations around build-time dependencies, offline-friendly setups, and reducing external feed dependencies, see [Considerations](/considerations).
+</Note>

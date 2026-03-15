@@ -1,0 +1,69 @@
+---
+title: "Plugins"
+description: "Extend buildcharts generate with built-in plugins declared in build.yml."
+---
+
+Plugins are the main extension point in BuildCharts. They run during `buildcharts generate` and can prepare state, write files, or patch the generated `docker-bake.hcl`.
+
+## What plugins can do
+
+- Prepare external state before generation
+- Write secret or debug files under `.buildcharts`
+- Patch the generated `docker-bake.hcl`
+
+## How to enable plugins
+
+Declare plugins at the top level of `build.yml`:
+
+```yaml
+plugins:
+  - NuGetAuthenticate@v1
+  - TestcontainersDinD@v1
+```
+
+BuildCharts runs plugins in declaration order. If a name is not recognized, BuildCharts logs a warning and continues.
+
+## Built-in plugins
+
+<CardGroup cols={2}>
+  <Card title="NuGetAuthenticate@v1" icon="package" href="/reference/plugin-nuget-authenticate">
+    Authenticates to NuGet feeds before generation so private package feeds are available during the build.
+  </Card>
+  <Card title="TestcontainersDinD@v1" icon="container" href="/reference/plugin-testcontainers-dind">
+    Configures Docker-in-Docker support for Testcontainers-based test projects.
+  </Card>
+</CardGroup>
+
+<Note>
+  BuildCharts currently loads built-in plugins only. If you need a new plugin, you must extend the BuildCharts tool and ship it as part of your BuildCharts distribution.
+</Note>
+
+## Example
+
+The following `build.yml` enables `TestcontainersDinD@v1` for a project that uses Testcontainers in its tests:
+
+```yaml
+version: v1beta
+
+plugins:
+  - TestcontainersDinD@v1
+
+variables:
+  - VERSION
+  - COMMIT
+
+targets:
+  src/dotnet-testcontainers.csproj:
+    type: [build, test]
+    with:
+      base: mcr.microsoft.com/dotnet/sdk:10.0
+```
+
+When you run `buildcharts generate`, BuildCharts runs `TestcontainersDinD@v1` before writing the final `docker-bake.hcl`.
+
+## Related pages
+
+- [NuGetAuthenticate@v1](/reference/plugin-nuget-authenticate)
+- [TestcontainersDinD@v1](/reference/plugin-testcontainers-dind)
+- [Metadata (`build.yml`)](/core-features/metadata)
+- [Generate](/core-features/generate)

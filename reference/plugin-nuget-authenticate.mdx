@@ -1,0 +1,77 @@
+---
+title: "NuGetAuthenticate@v1"
+description: "Inject Azure Artifacts credentials into generated builds with NuGetAuthenticate@v1."
+---
+
+`NuGetAuthenticate@v1` is the built-in BuildCharts plugin for authenticated NuGet access. It detects Azure Artifacts feeds in your repo, acquires credentials, and patches the generated Bake plan so BuildKit can mount them as secrets at build time.
+
+## When to use it
+
+Add this plugin when your charts need authenticated access to private Azure Artifacts NuGet feeds. Without it, `dotnet restore` inside the generated build will fail for any feed hosted on `pkgs.dev.azure.com` or `pkgs.visualstudio.com`.
+
+## Configure it
+
+Add `NuGetAuthenticate@v1` to the `plugins` list in your `build.yml`:
+
+```yaml build.yml
+plugins:
+  - NuGetAuthenticate@v1
+```
+
+<Tip>
+You can combine this plugin with `TestcontainersDinD@v1` in the same `plugins` list if your test targets also need an isolated Docker daemon.
+</Tip>
+
+## What it does
+
+<Steps>
+  <Step title="Discover NuGet sources">
+    Runs `dotnet nuget list source --format short` and filters the results to sources whose host ends with `pkgs.dev.azure.com` or `pkgs.visualstudio.com`.
+  </Step>
+  <Step title="Resolve credentials">
+    Checks whether any of the [supported environment variables](#environment-variables) are already set. If they are, it uses those values directly and skips installation.
+  </Step>
+  <Step title="Install the credential provider (when needed)">
+    When no environment credentials are found, installs the [Microsoft Artifacts Credential Provider](https://github.com/microsoft/artifacts-credprovider) under `.buildcharts/plugins/NuGetAuthenticate@v1`.
+  </Step>
+  <Step title="Write the secret file">
+    Writes credentials to `.buildcharts/secrets/ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS`.
+  </Step>
+  <Step title="Patch the generated Bake plan">
+    Updates the `_common` target in `.buildcharts/docker-bake.hcl` so BuildKit mounts the secret file during every build that inherits from `_common`.
+  </Step>
+</Steps>
+
+## Environment variables
+
+The plugin checks these variables in order. When any of them is set, the plugin skips installing the credential provider and uses the existing value.
+
+| Variable | Description |
+| --- | --- |
+| `ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS` | Full credential provider endpoint JSON |
+| `VSS_NUGET_EXTERNAL_FEED_ENDPOINTS` | VSS-format endpoint JSON |
+| `ARTIFACTS_CREDENTIALPROVIDER_ACCESSTOKEN` | Raw access token (credential provider format) |
+| `VSS_NUGET_ACCESSTOKEN` | Raw access token (VSS format) |
+| `SYSTEM_ACCESSTOKEN` | Azure Pipelines system access token |
+| `AZURE_ARTIFACTS_ENV_ACCESS_TOKEN` | Azure Artifacts environment token |
+
+<Info>
+On Azure Pipelines, `SYSTEM_ACCESSTOKEN` is the most common token to set. On GitHub Actions, use a short-lived token from the `azure/login` action and expose it as `AZURE_ARTIFACTS_ENV_ACCESS_TOKEN`.
+</Info>
+
+## Outputs
+
+| Path | Description |
+| --- | --- |
+| `.buildcharts/secrets/ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS` | Secret file mounted by BuildKit |
+| `.buildcharts/plugins/NuGetAuthenticate@v1/` | Credential provider installation directory (only when installed by the plugin) |
+
+## Notes
+
+<Note>
+This plugin only acts on NuGet feeds hosted on Azure DevOps. Sources on other registries (NuGet.org, GitHub Packages, etc.) are ignored.
+</Note>
+
+<Warning>
+If `dotnet nuget list source` returns no sources whose host ends with `pkgs.dev.azure.com` or `pkgs.visualstudio.com`, the plugin exits without writing any files or patching the generated HCL. No error is raised.
+</Warning>

@@ -1,97 +1,101 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Define and generate pipelines"
+description: "Generate Docker Buildx Bake plans from declarative build metadata and OCI-hosted charts."
 ---
 
-## Setting up
+`buildcharts` is a CLI tool for defining build intent in `build.yml` and turning that metadata into a Docker Buildx Bake plan. You keep build definitions in your repo, pull reusable chart templates from an OCI registry, and run the same generated plan locally or in CI.
 
-Get your documentation site up and running in minutes.
+It sits between handwritten pipeline YAML and raw Dockerfiles. You declare what should happen, BuildCharts resolves the chart-backed implementation, and Docker Buildx Bake executes the generated plan.
 
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Install" icon="download" href="/install">
+    Install the BuildCharts CLI as a global or local .NET tool.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Quickstart (.NET)" icon="rocket" href="/quickstart">
+    Scaffold a .NET repository and generate your first Bake plan.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="CLI reference" icon="terminal" href="/reference/cli">
+    All commands, options, and environment variables.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="How it works" icon="gears" href="/guides/how-it-works">
+    Understand the generation flow from metadata to Bake plan.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What problem it solves
 
-Everything you need to create world-class documentation.
+BuildCharts exists to reduce common CI/CD problems:
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+- **Duplicated pipeline YAML** across many repositories — centralize build implementation in versioned charts instead
+- **Platform-specific pipeline logic** — generate Docker-native build plans that work on any CI provider
+- **Fragile template rollouts** — repositories consume versioned chart updates through normal dependency changes
+- **Poor local debuggability** — run the same generated plan locally and in CI without repeated CI runs
 
-## Need inspiration?
+## How it works
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+BuildCharts separates three concerns:
+
+| Concern | Where it lives |
+| --- | --- |
+| Build intent | `build.yml` in your repository |
+| Build implementation | Versioned OCI charts on a registry |
+| Build execution | Docker Buildx Bake |
+
+You declare targets and their types in `build.yml`. BuildCharts resolves each type to a chart, pulls Dockerfiles from the OCI registry, and writes a `.buildcharts/docker-bake.hcl` file. Docker Buildx Bake runs that file.
+
+## Typical workflow
+
+<Steps>
+  <Step title="Scaffold your repository">
+    Run `buildcharts init` to create `build.yml` and `charts/buildcharts/Chart.yaml`.
+
+    ```bash
+    buildcharts init
+    ```
+  </Step>
+  <Step title="Pin chart versions (optional)">
+    Run `buildcharts update` to resolve OCI chart dependencies and write a `Chart.lock` with pinned digests.
+
+    ```bash
+    buildcharts update
+    ```
+  </Step>
+  <Step title="Generate the Bake plan">
+    Run `buildcharts generate` to validate metadata, pull charts, run plugins, and write `.buildcharts/docker-bake.hcl`.
+
+    ```bash
+    buildcharts generate
+    ```
+  </Step>
+  <Step title="Run the build">
+    Execute the generated Bake plan with Docker Buildx.
+
+    ```bash
+    docker buildx bake --file .buildcharts/docker-bake.hcl
+    ```
+  </Step>
+</Steps>
+
+## Why use it
+
+<CardGroup cols={2}>
+  <Card title="Provider-agnostic" icon="shuffle">
+    Generate Docker-native build plans instead of provider-specific steps. The same plan runs locally and in GitHub Actions, Azure DevOps, or any other CI.
+  </Card>
+  <Card title="Versioned charts" icon="tag">
+    Pull chart implementations from OCI registries. Pin versions with `Chart.lock` and adopt updates gradually.
+  </Card>
+  <Card title="Lightweight repo config" icon="file-lines">
+    Keep intent in `build.yml`. The chart provides the implementation. Repositories stay thin even as build logic grows.
+  </Card>
+  <Card title="Local debuggability" icon="bug">
+    The generated Bake file is plain HCL. Run it locally, inspect it, and debug builds without pushing to CI.
+  </Card>
+</CardGroup>
+
+## Helm analogy
+
+If you already know Helm, the comparison is direct: both Helm and BuildCharts use versioned charts distributed through OCI registries. The difference is what the chart controls.
+
+- **Helm charts** describe deployments to Kubernetes
+- **BuildCharts charts** describe build stages rendered into a Docker Buildx Bake plan

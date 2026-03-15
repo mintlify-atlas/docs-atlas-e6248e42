@@ -1,0 +1,201 @@
+---
+title: "CLI reference"
+description: "Shipped BuildCharts commands, options, and outputs."
+---
+
+Run `buildcharts` with no subcommand to print help. Each subcommand is described in full below.
+
+## Command summary
+
+<CardGroup cols={2}>
+  <Card title="buildcharts init" icon="wand-magic-sparkles">
+    Scaffold `build.yml` and chart files for a .NET repo.
+  </Card>
+  <Card title="buildcharts update" icon="arrows-rotate">
+    Resolve OCI chart dependencies and refresh `Chart.lock`.
+  </Card>
+  <Card title="buildcharts generate" icon="gear">
+    Validate metadata, pull charts, run plugins, and write `.buildcharts/docker-bake.hcl`.
+  </Card>
+  <Card title="buildcharts pull" icon="cloud-arrow-down">
+    Download a single chart by tag or digest.
+  </Card>
+  <Card title="buildcharts summary" icon="file-lines">
+    Export a summary from the latest Docker Buildx history.
+  </Card>
+  <Card title="buildcharts version" icon="circle-info">
+    Print tool and runtime details.
+  </Card>
+</CardGroup>
+
+---
+
+## `buildcharts init`
+
+```bash
+buildcharts init
+```
+
+`init` scans the current repository for a `.sln` or `.slnx` file and detects .NET project types from `.csproj` files. It then writes the scaffold files listed below.
+
+### Outputs
+
+| File | Condition |
+| --- | --- |
+| `build.yml` | Always |
+| `charts/buildcharts/Chart.yaml` | Always |
+| `.github/workflows/buildcharts.yml` | Only when the Git remote host is GitHub |
+
+<Note>
+`init` currently supports .NET repositories only.
+</Note>
+
+---
+
+## `buildcharts update`
+
+```bash
+buildcharts update
+```
+
+`update` reads `charts/buildcharts/Chart.yaml`, resolves each dependency to a content-addressable digest, and writes a fresh `charts/buildcharts/Chart.lock`.
+
+### Options
+
+<ParamField path="env.DOCKER_CONFIG" type="string">
+  Override the Docker config directory used for registry authentication. Defaults to the standard Docker config path for your OS.
+</ParamField>
+
+---
+
+## `buildcharts generate`
+
+```bash
+buildcharts generate [--use-inline-dockerfiles] [--ignore-lock] [--verbose]
+```
+
+`generate` is the primary command in a CI pipeline. It deletes the existing `.buildcharts/` directory, validates your `build.yml`, pulls charts from OCI registries, runs any configured plugins, and writes `.buildcharts/docker-bake.hcl`.
+
+### Options
+
+<ParamField path="query.--use-inline-dockerfiles" type="boolean">
+  Embed pulled Dockerfiles directly in `.buildcharts/docker-bake.hcl` instead of referencing them as external files.
+</ParamField>
+
+<ParamField path="query.--ignore-lock" type="boolean">
+  Skip `Chart.lock` validation even when the file exists. Use this when you want to pull the latest chart versions without a prior `buildcharts update` run.
+</ParamField>
+
+<ParamField path="query.--verbose" type="boolean">
+  Enable extra plugin and generator logging. Equivalent to setting `BUILDCHARTS_VERBOSE=1` in your environment.
+</ParamField>
+
+### Environment variables
+
+<ParamField path="env.DOCKER_CONFIG" type="string">
+  Override the Docker config directory used for registry authentication.
+</ParamField>
+
+<ParamField path="env.BUILDCHARTS_VERBOSE" type="string" default="0">
+  Set to `1` to enable verbose logging. The `--verbose` flag sets this automatically.
+</ParamField>
+
+### Outputs
+
+| Path | Description |
+| --- | --- |
+| `.buildcharts/docker-bake.hcl` | Generated Docker Buildx Bake plan |
+| `.buildcharts/plugins/*` | Files written by any configured plugins |
+| `.buildcharts/secrets/*` | Secret files mounted by BuildKit (written by plugins) |
+
+---
+
+## `buildcharts pull`
+
+```bash
+buildcharts pull <reference> [--untar] [--untardir <DIR>] [--output <OUTPUT>]
+```
+
+`pull` downloads a single chart from an OCI registry by tag or digest. Use it to inspect chart contents or to pre-populate a local cache without running a full `generate`.
+
+### Arguments
+
+<ParamField path="path.reference" type="string" required>
+  OCI reference for the chart. Accepts tag form (`registry/repo:tag`) or digest form (`registry/repo@sha256:...`).
+</ParamField>
+
+### Options
+
+<ParamField path="query.--untar" type="boolean">
+  Extract the downloaded chart archive into the current directory (or into `--untardir` if set).
+</ParamField>
+
+<ParamField path="query.--untardir" type="string">
+  Target directory for extraction when `--untar` is set. Ignored without `--untar`.
+</ParamField>
+
+<ParamField path="query.--output" type="string">
+  Directory where the raw downloaded chart blob is stored. Defaults to the current directory.
+</ParamField>
+
+### Environment variables
+
+<ParamField path="env.DOCKER_CONFIG" type="string">
+  Override the Docker config directory used for registry authentication.
+</ParamField>
+
+---
+
+## `buildcharts summary`
+
+```bash
+buildcharts summary
+```
+
+`summary` reads the latest Docker Buildx build history and exports a human-readable summary and a structured artifact.
+
+### Outputs
+
+| Path | Description |
+| --- | --- |
+| `.buildcharts/output/SUMMARY.md` | Markdown summary of the build results |
+| `.buildcharts/output/buildcharts.dockerbuild` | Structured build artifact for tooling |
+
+### CI integrations
+
+<Tabs>
+  <Tab title="GitHub Actions">
+    When `GITHUB_STEP_SUMMARY` is set, `summary` appends the Markdown output directly to the job summary visible in the Actions UI.
+
+    ```yaml .github/workflows/buildcharts.yml
+    - name: Export build summary
+      run: buildcharts summary
+    ```
+  </Tab>
+  <Tab title="Azure DevOps">
+    When `TF_BUILD=true`, `summary` uploads the `.dockerbuild` artifact and writes a job summary to the pipeline UI automatically.
+
+    ```yaml azure-pipelines.yml
+    - script: buildcharts summary
+      displayName: Export build summary
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## `buildcharts version`
+
+```bash
+buildcharts version
+```
+
+`version` prints the following details to stdout:
+
+| Field | Example |
+| --- | --- |
+| BuildCharts version | `1.4.0` |
+| Build timestamp | `2026-03-15T08:00:00Z` |
+| OS and architecture | `linux/amd64` |
+| CPU count and available memory | `8 CPUs, 16 GB` |
+| .NET runtime version | `8.0.3` |

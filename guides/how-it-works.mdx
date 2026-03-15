@@ -1,0 +1,128 @@
+---
+title: "How it works"
+description: "Inputs, validation rules, generated files, and Bake outputs in the BuildCharts flow."
+---
+
+`buildcharts` turns repo-local metadata into a `docker buildx bake` plan. This page walks through the inputs it reads, what `buildcharts generate` does with them, and what happens when you hand the result to Bake.
+
+## Inputs
+
+BuildCharts reads three files before it generates anything.
+
+### `build.yml`
+
+This file defines variables, plugins, targets, and optional type matrices. Two rules apply on every run:
+
+- You must define exactly one `build` target.
+- Every target `type` must match an alias declared in `charts/buildcharts/Chart.yaml`.
+
+### `charts/buildcharts/Chart.yaml`
+
+This file maps each target alias to a versioned OCI chart.
+
+```yaml
+dependencies:
+  - name: dotnet-build
+    alias: build
+    version: 0.0.1
+    repository: oci://registry-1.docker.io/buildcharts
+```
+
+### `charts/buildcharts/Chart.lock`
+
+This file is optional. When it exists, `buildcharts generate` validates it against `Chart.yaml` and the registry digest unless you pass `--ignore-lock`.
+
+## What `buildcharts generate` does
+
+<Steps>
+  <Step title="Clean the previous run">
+    Removes the `.buildcharts` directory left by the previous run so you always start from a clean state.
+  </Step>
+  <Step title="Read inputs">
+    Reads `build.yml`, `Chart.yaml`, and `Chart.lock` if it exists.
+  </Step>
+  <Step title="Validate">
+    Checks the build target count, target aliases, and lock file state. The command exits with an error if any constraint is violated.
+  </Step>
+  <Step title="Pull chart artifacts">
+    Downloads the versioned chart artifacts from the OCI registry into `.buildcharts`.
+  </Step>
+  <Step title="Run plugins">
+    Executes each plugin listed under `plugins` in `build.yml`.
+  </Step>
+  <Step title="Write the Bake plan">
+    Writes `.buildcharts/docker-bake.hcl` — the file you pass to `docker buildx bake`.
+  </Step>
+</Steps>
+
+<Tip>
+  If you pass `--use-inline-dockerfiles`, the generated HCL embeds chart Dockerfiles directly instead of referencing files under `.buildcharts/<chart-name>/Dockerfile`.
+</Tip>
+
+## What `docker buildx bake` does next
+
+BuildCharts generates one Bake target per type. You can run the default group or a single type:
+
+```bash
+# Run all targets
+docker buildx bake --file .buildcharts/docker-bake.hcl
+
+# Run only the test target
+docker buildx bake --file .buildcharts/docker-bake.hcl test
+```
+
+The generated outputs depend on the target type:
+
+| Target type | Output behavior |
+| --- | --- |
+| `build` | `type=cacheonly` — no exported artifact |
+| `docker` | `type=docker` — loads the image into the local daemon |
+| All other types | Exports to `.buildcharts/output/<type>` |
+
+That export layout is why the samples can read test results from `.buildcharts/output/test` and NuGet packages from `.buildcharts/output/nuget`.
+
+### Why Bake helps
+
+[Bake](https://docs.docker.com/build/bake/) is a strong execution layer for CI/CD and monorepos because it can:
+
+<CardGroup cols={2}>
+  <Card title="Parallelize targets" icon="bolt">
+    Build multiple services, run tests, and package in one invocation without manual orchestration.
+  </Card>
+  <Card title="Reduce context transfers" icon="arrow-down-to-line">
+    Shares build context across targets, which matters on remote builders and in CI.
+  </Card>
+  <Card title="Reuse BuildKit caching" icon="database">
+    Cache exports and imports reduce build times across repeated runs.
+  </Card>
+  <Card title="Declarative build graphs" icon="diagram-project">
+    Model complex pipelines with groups, targets, matrices, and `--set` overrides without copy-pasting CI config.
+  </Card>
+</CardGroup>
+
+This helps teams maintain consistent build execution across dozens or hundreds of services without copy-pasting and drifting CI configuration.
+
+## Scope
+
+BuildCharts is a build-plan generator. It does not replace your CI/CD platform.
+
+<Warning>
+  BuildCharts does not manage deployments or runtime configuration, host secrets or artifacts, package or publish charts and templates, or provide a built-in signing or trust system for charts.
+</Warning>
+
+## When it fits
+
+BuildCharts tends to fit well when you:
+
+- already use Docker and BuildKit for builds
+- want to centralize build logic across many repositories
+- want the same build plan to run locally and in CI
+- benefit from parallel builds and BuildKit caching
+
+## When it doesn't
+
+BuildCharts tends to be a poor fit when you:
+
+- cannot run Docker daemons or BuildKit in your environment
+- have highly bespoke build steps that do not map well to Docker-based stages
+- have very constrained runners where Bake parallelism and caching backfires

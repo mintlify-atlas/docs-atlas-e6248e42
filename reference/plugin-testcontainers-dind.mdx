@@ -1,0 +1,75 @@
+---
+title: "TestcontainersDinD@v1"
+description: "Provide an isolated Docker daemon for Testcontainers-based builds with TestcontainersDinD@v1."
+---
+
+`TestcontainersDinD@v1` is the built-in BuildCharts plugin for Docker-in-Docker (DinD) support. It starts or reuses an isolated Docker daemon and patches the generated `test` target so that Testcontainers can connect to it reliably.
+
+## When to use it
+
+Add this plugin when your `test` targets use [Testcontainers](https://testcontainers.com/) and need a Docker daemon that is isolated from the host. Without it, Testcontainers will attempt to connect to the host Docker socket, which may not be available or may conflict with other builds running in parallel.
+
+## Configure it
+
+Add `TestcontainersDinD@v1` to the `plugins` list in your `build.yml`:
+
+```yaml build.yml
+plugins:
+  - TestcontainersDinD@v1
+```
+
+To override the DinD image, set `BUILDCHARTS_DIND_IMAGE` before running `buildcharts generate`:
+
+```bash
+export BUILDCHARTS_DIND_IMAGE=docker:26-dind
+buildcharts generate
+```
+
+<Tip>
+You can combine this plugin with `NuGetAuthenticate@v1` in the same `plugins` list if your test targets also restore packages from authenticated Azure Artifacts feeds.
+</Tip>
+
+## What it does
+
+<Steps>
+  <Step title="Start or reuse the DinD container">
+    Checks whether a container named `buildcharts-dind` is already running. If it is, the plugin reuses it. If not, it starts a new one using `docker:27-dind` (or the image set in `BUILDCHARTS_DIND_IMAGE`).
+  </Step>
+  <Step title="Configure the daemon">
+    Runs the container in privileged mode with TLS disabled, listening on port `2375`.
+  </Step>
+  <Step title="Write debug information">
+    Writes container metadata to `.buildcharts/plugins/TestcontainersDinD@v1/container_debuginfo.json` for troubleshooting.
+  </Step>
+  <Step title="Patch the test target">
+    Updates the `test` target in `.buildcharts/docker-bake.hcl` with:
+    - `TESTCONTAINERS_HOST_OVERRIDE` set to the DinD daemon address
+    - `host.docker.internal=host-gateway` added to extra hosts
+  </Step>
+</Steps>
+
+## Environment variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `BUILDCHARTS_DIND_IMAGE` | `docker:27-dind` | Docker image to use for the DinD container |
+
+## Outputs
+
+| Path | Description |
+| --- | --- |
+| `.buildcharts/plugins/TestcontainersDinD@v1/container_debuginfo.json` | Container ID, image, and port binding details |
+
+## Notes
+
+<Note>
+The plugin leaves the `buildcharts-dind` container running after `buildcharts generate` completes. This allows the same daemon to be reused across multiple builds on the same host, reducing startup overhead.
+</Note>
+
+<Warning>
+If the generated Bake plan has no `test` target, the plugin skips the patch step entirely. No error is raised, and `container_debuginfo.json` is still written.
+</Warning>
+
+<Info>
+The DinD container runs in privileged mode. Make sure your CI environment permits privileged containers before enabling this plugin.
+</Info>

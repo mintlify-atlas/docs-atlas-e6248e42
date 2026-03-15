@@ -1,122 +1,103 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "BuildCharts",
+  "theme": "maple",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#54545c",
+    "light": "#54545c",
+    "dark": "#54545c"
   },
-  "favicon": "/favicon.svg",
+  "logo": {
+    "light": "https://media.brand.dev/99d23bb0-7527-48e5-b2c1-71011df3a4d8.svg",
+    "dark": "https://media.brand.dev/99d23bb0-7527-48e5-b2c1-71011df3a4d8.svg"
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/buildcharts/docs"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/buildcharts/docs"
+    },
+    "links": [
+      {
+        "header": "Packages",
+        "items": [
+          {
+            "label": "NuGet",
+            "href": "https://www.nuget.org/packages/dotnet-buildcharts"
+          }
+        ]
+      }
+    ]
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "groups": [
           {
             "group": "Getting started",
             "pages": [
               "index",
+              "install",
               "quickstart",
-              "development"
+              "considerations"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Core features",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "core-features/scaffolding",
+              "core-features/metadata",
+              "core-features/generate",
+              "core-features/docker-bake",
+              "core-features/summary",
+              "charts",
+              "core-features/lock-files",
+              "core-features/plugins"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "How-to guides",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "how-to/define-build-stages",
+              "how-to/using-outputs",
+              "how-to/handle-dependencies"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Guides",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "API reference",
-        "groups": [
-          {
-            "group": "API documentation",
-            "pages": [
-              "api-reference/introduction"
+              "guides/how-it-works",
+              "guides/examples",
+              "guides/github-actions"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "Plugins",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "reference/plugin-nuget-authenticate",
+              "reference/plugin-testcontainers-dind"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/cli"
+            ]
+          },
+          {
+            "group": "Troubleshooting",
+            "pages": [
+              "troubleshooting/buildx-history",
+              "troubleshooting/common-issues"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

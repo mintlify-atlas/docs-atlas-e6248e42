@@ -1,0 +1,85 @@
+---
+title: "Lock files"
+description: "Pin chart dependencies with Chart.lock for repeatable builds and controlled updates."
+---
+
+BuildCharts can pin chart dependencies from `charts/buildcharts/Chart.yaml` in `charts/buildcharts/Chart.lock`.
+
+The purpose of the lock file is to make chart resolution more repeatable across local runs and CI. Instead of always following the current state of a chart tag in the registry, BuildCharts can pin the exact resolved digest for each dependency. That reduces drift from upstream chart changes and lets teams roll out chart updates intentionally instead of picking them up implicitly.
+
+<Tip>
+  A tag such as `0.0.1` or `latest` can be moved or republished in the registry, but the digest recorded in `Chart.lock` points to one exact artifact. If the tag later points somewhere else, BuildCharts detects the mismatch instead of silently consuming changed chart content.
+</Tip>
+
+## Create or refresh the lock file
+
+Run `buildcharts update` when you first set up a repository, when you change chart versions in `Chart.yaml`, or when you want to refresh pinned digests:
+
+```bash
+buildcharts update
+```
+
+This resolves each `repository/name:version` reference against the registry and writes `charts/buildcharts/Chart.lock`.
+
+`Chart.yaml` says which chart version you want. `Chart.lock` records the exact OCI digest that was resolved at that point in time.
+
+### Example lock file
+
+```yaml
+dependencies:
+  - name: dotnet-build
+    version: 0.0.1
+    repository: oci://registry-1.docker.io/buildcharts/dotnet-build
+    digest: sha256:...
+lockVersion: 1
+```
+
+## Validation rules
+
+When `charts/buildcharts/Chart.lock` exists and you have not passed `--ignore-lock`, `buildcharts generate` checks:
+
+| Check | What fails |
+| --- | --- |
+| Missing lock entry | A dependency in `Chart.yaml` has no matching entry in `Chart.lock` |
+| Version mismatch | The locked version no longer matches what `Chart.yaml` declares |
+| Orphaned lock entry | `Chart.lock` references a dependency that no longer exists in `Chart.yaml` |
+| Registry digest mismatch | The current registry digest differs from the pinned digest during chart pull |
+
+If any check fails, generation stops and tells you to run `buildcharts update` to refresh the lock file.
+
+<Note>
+  If `Chart.lock` does not exist, `buildcharts generate` still works. It pulls the current chart tags from the registry and skips lock validation entirely.
+</Note>
+
+## Skip lock validation
+
+Use `--ignore-lock` only when you intentionally want to generate without enforcing the pinned digests:
+
+```bash
+buildcharts generate --ignore-lock
+```
+
+<Warning>
+  Using `--ignore-lock` means BuildCharts pulls whatever the current registry tag resolves to, which may differ from what the lock file recorded. Prefer running `buildcharts update` to refresh the lock file instead.
+</Warning>
+
+## Typical workflow
+
+```bash
+# Set up or update chart versions in Chart.yaml, then pin digests
+buildcharts update
+
+# Generate the Bake plan — lock validation runs automatically
+buildcharts generate
+
+# Execute the plan
+docker buildx bake --file .buildcharts/docker-bake.hcl
+```
+
+Commit `Chart.lock` to version control so every collaborator and CI run uses the same pinned digests.
+
+## Related pages
+
+- [Charts](/charts)
+- [Generate](/core-features/generate)
+- [CLI reference](/reference/cli)

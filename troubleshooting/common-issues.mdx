@@ -1,0 +1,112 @@
+---
+title: "Common issues"
+description: "Diagnose the most common BuildCharts setup, validation, and generation failures."
+---
+
+This page covers the most common problems you can run into when using `buildcharts`.
+
+<AccordionGroup>
+  <Accordion title="buildcharts init says the project type is unknown">
+    `init` currently supports .NET repositories only and expects a `.sln` or `.slnx` file.
+
+    Check that:
+
+    - You are running the command from the repository root
+    - The repository contains a solution file
+  </Accordion>
+
+  <Accordion title="buildcharts generate cannot find charts/buildcharts/Chart.yaml">
+    BuildCharts expects to run from the repository root.
+
+    Fix by doing one of the following:
+
+    - Run the command from the repo root
+    - Scaffold the repo first with `buildcharts init`
+  </Accordion>
+
+  <Accordion title="buildcharts generate says the lock file is out of sync">
+    This happens when `charts/buildcharts/Chart.lock` no longer matches `charts/buildcharts/Chart.yaml` or the current registry digests.
+
+    Run the update command to resync the lock file:
+
+    ```bash
+    buildcharts update
+    ```
+
+    If you intentionally want to skip lock validation for a single run:
+
+    ```bash
+    buildcharts generate --ignore-lock
+    ```
+
+    <Warning>
+      Using `--ignore-lock` bypasses digest verification. Only use it when you understand why the lock is out of sync.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="buildcharts generate says there is no build target">
+    Every `build.yml` must contain exactly one target with `type: build`.
+
+    Check that:
+
+    - You have one and only one `build` target defined
+    - The target type is spelled correctly
+  </Accordion>
+
+  <Accordion title="buildcharts generate says a target type is unknown">
+    Each target `type` in `build.yml` must match an alias defined in `charts/buildcharts/Chart.yaml`.
+
+    For example, if `build.yml` uses `type: test`, your `Chart.yaml` must declare a dependency with `alias: test`:
+
+    ```yaml
+    dependencies:
+      - name: dotnet-test
+        alias: test
+        version: 0.0.1
+        repository: oci://registry-1.docker.io/buildcharts
+    ```
+
+    Verify that the alias in `Chart.yaml` exactly matches the type value in `build.yml`.
+  </Accordion>
+
+  <Accordion title="buildcharts summary cannot find Docker build history">
+    `buildcharts summary` reads from the latest Docker Buildx history record. It only works after you have run a Bake build.
+
+    Run the commands in this order:
+
+    ```bash
+    buildcharts generate
+    docker buildx bake --file .buildcharts/docker-bake.hcl
+    buildcharts summary
+    ```
+
+    See [Use buildx history](/troubleshooting/buildx-history) for more on inspecting build records.
+  </Accordion>
+
+  <Accordion title="--use-inline-dockerfiles fails with a missing Dockerfile">
+    When you pass `--use-inline-dockerfiles` to `buildcharts generate`, BuildCharts expects the pulled chart Dockerfiles to exist under `.buildcharts/<chart-name>/Dockerfile`.
+
+    Fix by:
+
+    - Rerunning `buildcharts generate` to repull chart artifacts
+    - Verifying that the chart pull succeeded without errors
+    - Verifying that the referenced chart alias exists in `Chart.yaml`
+  </Accordion>
+
+  <Accordion title="Registry authentication failures">
+    The `pull`, `update`, and `generate` commands authenticate with Docker credentials from:
+
+    - `DOCKER_CONFIG/config.json`
+    - `~/.docker/config.json`
+
+    If your OCI registry is private, authenticate with Docker before running BuildCharts:
+
+    ```bash
+    docker login registry-1.docker.io
+    ```
+
+    <Note>
+      If you use a credential helper or a non-standard config path, make sure the `DOCKER_CONFIG` environment variable points to the correct directory.
+    </Note>
+  </Accordion>
+</AccordionGroup>

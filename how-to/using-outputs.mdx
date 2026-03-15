@@ -1,0 +1,76 @@
+---
+title: "Using outputs"
+description: "Export artifacts with Bake and consume them from .buildcharts/output."
+---
+
+Charts export artifacts by writing files into `/output` inside their Dockerfile. The generated Bake plan then uses a local output to copy that content to `.buildcharts/output/<type>` on the host when you run `docker buildx bake`.
+
+## Output behavior by stage type
+
+How BuildCharts configures the Bake output depends on the stage type:
+
+| Stage type | Output behavior |
+| --- | --- |
+| `build` | `type=cacheonly` — no files are exported to the host |
+| `docker` | `type=docker` — the image is loaded into your Docker environment |
+| Any other type | Export to `.buildcharts/output/<type>` on the host |
+
+This means `test`, `nuget`, and any custom non-docker stage type all export local files under `.buildcharts/output`.
+
+## How local exports work
+
+For any stage that is neither `build` nor `docker`, BuildCharts emits a local output block in the generated `docker-bake.hcl`:
+
+```hcl docker-bake.hcl
+output = [
+  "type=cacheonly,mode=max",
+  "type=local,dest=.buildcharts/output/nuget"
+]
+```
+
+`type=local` exports the entire filesystem of the final stage to a local directory. Everything that exists in that final stage is copied to `.buildcharts/output/<type>`.
+
+<Info>
+  This is why charts that export artifacts typically use a final `FROM scratch` stage and copy only the artifacts into it — to avoid exporting unneeded filesystem content.
+</Info>
+
+For example, a `nuget` chart Dockerfile would end with:
+
+```dockerfile Dockerfile
+FROM scratch AS nuget
+COPY --from=pre-nuget /output /
+```
+
+Only the files placed in `/output` by the `pre-nuget` stage are exported to `.buildcharts/output/nuget` on the host.
+
+<Tip>
+  For the underlying Docker pattern, see [Exporting build artifacts](https://docs.docker.com/guides/bake/#exporting-build-artifacts) in the Docker documentation.
+</Tip>
+
+## Work with Docker outputs
+
+`docker` stages use `type=docker`, so the built image is loaded directly into your Docker environment rather than being written to `.buildcharts/output/docker`.
+
+Add `tags` in `build.yml` so the loaded image has a stable, referenceable name:
+
+```yaml build.yml
+targets:
+  src/App/App.csproj:
+    - type: docker
+      with:
+        base: mcr.microsoft.com/dotnet/runtime:10.0
+        tags: ["docker.io/example/app:${VERSION}-${COMMIT}"]
+```
+
+<Note>
+  After `docker buildx bake` completes, you can reference the image by the tag you specified — for example, `docker run docker.io/example/app:${VERSION}-${COMMIT}`.
+</Note>
+
+<CardGroup cols={2}>
+  <Card title="Define build stages" icon="layers" href="/how-to/define-build-stages">
+    Learn how to declare targets and stage types in `build.yml`.
+  </Card>
+  <Card title="Handle dependencies" icon="arrow-right" href="/how-to/handle-dependencies">
+    Wire stages together using Bake target contexts.
+  </Card>
+</CardGroup>

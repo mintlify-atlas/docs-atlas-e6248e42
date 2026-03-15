@@ -1,0 +1,68 @@
+---
+title: "Examples"
+description: "Sample repositories for common BuildCharts targets and plugins."
+---
+
+The source repository includes small samples that mirror the supported target shapes. Use them as a starting point when you need a known-good layout for a target type or plugin.
+
+## Sample projects
+
+<CardGroup cols={2}>
+  <Card
+    title="dotnet-docker"
+    icon="docker"
+    href="https://github.com/eddietisma/buildcharts/tree/main/samples/dotnet-docker"
+  >
+    Build a .NET app and export a Docker image.
+  </Card>
+  <Card
+    title="dotnet-test"
+    icon="flask-vial"
+    href="https://github.com/eddietisma/buildcharts/tree/main/samples/dotnet-test"
+  >
+    Run tests and export `trx` files for test results.
+  </Card>
+  <Card
+    title="dotnet-nuget"
+    icon="box"
+    href="https://github.com/eddietisma/buildcharts/tree/main/samples/dotnet-nuget"
+  >
+    Pack a library and export `.nupkg` files.
+  </Card>
+  <Card
+    title="dotnet-testcontainers"
+    icon="cube"
+    href="https://github.com/eddietisma/buildcharts/tree/main/samples/dotnet-testcontainers"
+  >
+    Use `TestcontainersDinD@v1` for container-based integration tests.
+  </Card>
+</CardGroup>
+
+## Common run pattern
+
+Each sample follows the same three-step flow:
+
+<Steps>
+  <Step title="Restore the .NET tool">
+    ```bash
+    dotnet tool restore
+    ```
+    This installs `buildcharts` from `dotnet-tools.json` into the local tool cache.
+  </Step>
+  <Step title="Generate the Bake plan">
+    ```bash
+    buildcharts generate
+    ```
+    Reads `build.yml` and `Chart.yaml`, pulls chart artifacts, and writes `.buildcharts/docker-bake.hcl`.
+  </Step>
+  <Step title="Run the build">
+    ```bash
+    docker buildx bake --file .buildcharts/docker-bake.hcl --no-cache
+    ```
+    Executes the generated plan. Use `--no-cache` in the samples to ensure a clean run.
+  </Step>
+</Steps>
+
+<Note>
+  The `--no-cache` flag is used in the samples for repeatability. In CI you will typically configure a cache backend instead — see [GitHub Actions](/guides/github-actions) for an example.
+</Note>

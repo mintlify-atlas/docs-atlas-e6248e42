@@ -1,0 +1,90 @@
+---
+title: "Summary"
+description: "Generate readable build summaries and portable Buildx records after a Bake run."
+---
+
+`buildcharts summary` turns the latest Docker Buildx history into output files you can read, upload, and inspect later.
+
+## What it does
+
+After a Bake run, `buildcharts summary`:
+
+1. Reads the latest Docker Buildx history
+2. Reads your `build.yml` and chart config
+3. Writes `.buildcharts/output/SUMMARY.md`
+4. Writes `.buildcharts/output/buildcharts.dockerbuild`
+
+This gives you both a human-readable summary and a portable Buildx record you can inspect later.
+
+<Note>
+  `buildcharts summary` requires an existing Buildx history entry. If no build has run yet, the command fails and tells you to run a build first.
+</Note>
+
+## Typical flow
+
+```bash
+buildcharts generate
+docker buildx bake --file .buildcharts/docker-bake.hcl
+buildcharts summary
+```
+
+## Output files
+
+### `SUMMARY.md`
+
+`.buildcharts/output/SUMMARY.md` is the human-readable summary output.
+
+Use it when you want:
+- A short build summary in CI artifacts
+- A markdown summary you can publish in job output
+- A simpler view than raw Buildx logs
+
+### `buildcharts.dockerbuild`
+
+`.buildcharts/output/buildcharts.dockerbuild` is an exported Buildx history bundle.
+
+Use it when you want:
+- To inspect the build later in Docker Desktop
+- To move a CI build record to another machine
+- To debug a completed build without rerunning it
+
+## CI integration
+
+`buildcharts summary` integrates with common CI systems automatically.
+
+<Tabs>
+  <Tab title="GitHub Actions">
+    On GitHub Actions, `buildcharts summary` appends the generated markdown to `GITHUB_STEP_SUMMARY`.
+
+    This means the build summary appears directly in the job output in the GitHub Actions UI without any additional steps.
+
+    ```yaml
+    - name: Generate summary
+      run: buildcharts summary
+    ```
+  </Tab>
+  <Tab title="Azure DevOps">
+    When `TF_BUILD=true`, `buildcharts summary`:
+    - Uploads the summary and `.dockerbuild` bundle as pipeline artifacts
+    - Publishes the summary to the job output
+
+    ```yaml
+    - script: buildcharts summary
+      displayName: Generate summary
+    ```
+  </Tab>
+</Tabs>
+
+## Why use it
+
+Summary is useful when you want BuildCharts-friendly output after the build has already completed.
+
+It gives you:
+- A stable markdown artifact that CI can upload or publish
+- A portable Buildx build record you can open in Docker Desktop
+- A cleaner handoff between build execution and troubleshooting
+
+## Related pages
+
+- [Docker Bake](/core-features/docker-bake)
+- [CLI reference](/reference/cli)

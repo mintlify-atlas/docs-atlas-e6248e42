@@ -1,0 +1,93 @@
+---
+title: "Generate"
+description: "How buildcharts generate turns build.yml into an executable Docker Buildx Bake plan."
+---
+
+`buildcharts generate` is the core command that turns your repository metadata into an executable Docker Buildx Bake plan.
+
+## What it reads
+
+During generation, BuildCharts reads:
+
+- `build.yml` — your target definitions, variables, and plugin list
+- `charts/buildcharts/Chart.yaml` — the alias-to-chart mappings
+- `charts/buildcharts/Chart.lock` — if it exists, used for drift detection
+
+## What it validates
+
+Before writing any output, BuildCharts validates:
+
+- There is exactly one `build` target across the whole `build.yml`
+- Every target `type` matches a chart alias from `Chart.yaml`
+
+### Lock file checks
+
+When `Chart.lock` exists and you have not passed `--ignore-lock`, BuildCharts also checks:
+
+| Check | What it detects |
+| --- | --- |
+| Missing lock entries | A dependency in `Chart.yaml` has no matching entry in `Chart.lock` |
+| Version mismatches | The locked version no longer matches what `Chart.yaml` declares |
+| Orphaned lock entries | `Chart.lock` references a dependency that no longer exists in `Chart.yaml` |
+| Registry digest mismatches | The current registry digest differs from the pinned digest in `Chart.lock` |
+
+If any check fails, BuildCharts stops and tells you to refresh the lock file with `buildcharts update`. See [Lock files](/core-features/lock-files).
+
+## What it does
+
+<Steps>
+  <Step title="Remove the previous output">
+    BuildCharts deletes the existing `.buildcharts` folder so each generation starts clean.
+  </Step>
+  <Step title="Pull chart artifacts">
+    BuildCharts pulls the chart content for each dependency declared in `Chart.yaml` into `.buildcharts`.
+  </Step>
+  <Step title="Run plugins">
+    BuildCharts runs any plugins declared in `build.yml` in declaration order.
+  </Step>
+  <Step title="Write the Bake file">
+    BuildCharts writes `.buildcharts/docker-bake.hcl` from the resolved chart content, target definitions, variables, and matrix expansions.
+  </Step>
+</Steps>
+
+## Output
+
+The generated Bake file lives at:
+
+```text
+.buildcharts/docker-bake.hcl
+```
+
+Execute it with:
+
+```bash
+buildcharts generate
+docker buildx bake --file .buildcharts/docker-bake.hcl
+```
+
+To run a single named stage:
+
+```bash
+docker buildx bake --file .buildcharts/docker-bake.hcl test
+```
+
+## Options
+
+### `--ignore-lock`
+
+Skip lock file validation during generation. Use this only when you intentionally want to generate without enforcing the pinned digests in `Chart.lock`:
+
+```bash
+buildcharts generate --ignore-lock
+```
+
+<Warning>
+  Using `--ignore-lock` means BuildCharts will pull whatever the current registry tag resolves to, which may differ from what the lock file recorded. Prefer running `buildcharts update` to refresh the lock file instead.
+</Warning>
+
+## Related pages
+
+- [Metadata (`build.yml`)](/core-features/metadata)
+- [Lock files](/core-features/lock-files)
+- [Docker Bake](/core-features/docker-bake)
+- [CLI reference](/reference/cli)

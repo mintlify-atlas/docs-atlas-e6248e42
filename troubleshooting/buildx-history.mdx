@@ -1,0 +1,174 @@
+---
+title: "Use buildx history"
+description: "Inspect BuildCharts runs, replay logs, and debug builds with docker buildx history."
+---
+
+`docker buildx history` is one of the best ways to troubleshoot a BuildCharts build after `docker buildx bake` has finished.
+
+BuildCharts already leans on this data:
+
+- `buildcharts summary` reads the latest Buildx history record
+- Buildx history records let you inspect completed builds without rerunning them
+
+## When to use it
+
+Use `buildx history` when you need to:
+
+- See which build record failed
+- Inspect build metadata and outputs
+- Print full step logs again
+- Open a build record in Docker Desktop
+- Import a `.dockerbuild` artifact from CI into Docker Desktop
+
+## List recent builds
+
+Start by listing completed build records for the active builder:
+
+```bash
+docker buildx history ls
+```
+
+Useful variants:
+
+<CodeGroup>
+
+```bash Local builds only
+docker buildx history ls --local
+```
+
+```bash Filter by status
+docker buildx history ls --filter status=error
+```
+
+```bash Full output
+docker buildx history ls --no-trunc
+```
+
+</CodeGroup>
+
+This helps you find the build ID you want to inspect.
+
+## Inspect a build record
+
+Once you have a build ID, inspect it:
+
+```bash
+docker buildx history inspect <BUILD_ID>
+```
+
+You can also inspect the most recent build by omitting the ID:
+
+```bash
+docker buildx history inspect
+```
+
+Or use a relative offset such as `^1` for the previous build:
+
+```bash
+docker buildx history inspect ^1
+```
+
+<Info>
+  Inspection shows status, duration, inputs, platforms, outputs, and attached artifacts for a build record.
+</Info>
+
+## Replay build logs
+
+To print the logs of a completed build:
+
+```bash
+docker buildx history logs <BUILD_ID>
+```
+
+<CodeGroup>
+
+```bash Most recent build
+docker buildx history logs
+```
+
+```bash Previous build
+docker buildx history logs ^1
+```
+
+```bash Raw JSON output
+docker buildx history logs ^1 --progress rawjson
+```
+
+</CodeGroup>
+
+This is the fastest way to revisit step output after a Bake run has already finished.
+
+## Open the build in Docker Desktop
+
+If you use Docker Desktop, open a build record in the Builds UI:
+
+```bash
+docker buildx history open <BUILD_ID>
+```
+
+You can also open the latest build directly:
+
+```bash
+docker buildx history open
+```
+
+<Tip>
+  The Builds UI lets you inspect logs, dependencies, artifacts, and traces visually without using the CLI.
+</Tip>
+
+## Import a CI build into Docker Desktop
+
+If your CI system exports a `.dockerbuild` bundle, you can import it locally:
+
+```bash
+docker buildx history import --file ./artifacts/buildcharts.dockerbuild
+```
+
+This gives you local access to the imported record in Docker Desktop for debugging.
+
+<Note>
+  `buildcharts summary` exports a `.dockerbuild` artifact to `.buildcharts/output/buildcharts.dockerbuild`. Pass that path directly to `docker buildx history import` after downloading it from CI.
+</Note>
+
+## Suggested troubleshooting flow
+
+<Steps>
+  <Step title="Generate the bake plan">
+    ```bash
+    buildcharts generate
+    ```
+  </Step>
+  <Step title="Run the Bake build">
+    ```bash
+    docker buildx bake --file .buildcharts/docker-bake.hcl
+    ```
+  </Step>
+  <Step title="List build records">
+    ```bash
+    docker buildx history ls
+    ```
+    Locate the build ID for the run you want to inspect.
+  </Step>
+  <Step title="Inspect metadata">
+    ```bash
+    docker buildx history inspect <BUILD_ID>
+    ```
+  </Step>
+  <Step title="Replay full logs">
+    ```bash
+    docker buildx history logs <BUILD_ID>
+    ```
+  </Step>
+  <Step title="Export a summary artifact (optional)">
+    ```bash
+    buildcharts summary
+    ```
+    This exports `.buildcharts/output/buildcharts.dockerbuild`, which you can import into Docker Desktop or attach to a CI artifact.
+  </Step>
+</Steps>
+
+## Related pages
+
+- [Common issues](/troubleshooting/common-issues)
+- [CLI reference](/reference/cli)
+- [Generate](/core-features/generate)

@@ -1,0 +1,170 @@
+---
+title: "Metadata"
+description: "build.yml schema reference for describing what your repository builds."
+---
+
+Use `build.yml` at the repository root to describe what your repository should build. `buildcharts generate` reads this file and produces a Docker Buildx Bake plan from it.
+
+## Schema validation
+
+Use the shipped JSON schema for editor validation and autocompletion:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/eddietisma/buildcharts/main/schemas/v1beta.json
+```
+
+Add this comment as the first line of your `build.yml` to enable validation in editors that support the `yaml-language-server` directive.
+
+## Top-level fields
+
+### `version`
+
+The config version string. Use `v1beta`:
+
+```yaml
+version: v1beta
+```
+
+### `variables`
+
+Variables become Bake variables and are also exposed through the generated `_common` target args. BuildCharts accepts several equivalent forms.
+
+<CodeGroup>
+
+```yaml Bare list
+variables:
+  - VERSION
+  - COMMIT
+```
+
+```yaml Inline defaults
+variables:
+  - VERSION: "1.0.0-local"
+  - COMMIT: ""
+```
+
+```yaml Structured defaults
+variables:
+  - VERSION:
+      default: "1.0.0-local"
+  - COMMIT: ""
+```
+
+```yaml Mapping form
+variables:
+  VERSION: "1.0.0-local"
+  COMMIT: ""
+```
+
+</CodeGroup>
+
+### `plugins`
+
+Optional list of plugin names to run during `buildcharts generate`. Plugins run in declaration order:
+
+```yaml
+plugins:
+  - NuGetAuthenticate@v1
+  - TestcontainersDinD@v1
+```
+
+See [Plugins](/core-features/plugins) for details on available plugins and what they do.
+
+### `targets`
+
+Required mapping of source path to one or more target definitions. You must define exactly one `build` target across the whole file.
+
+`targets` accepts several forms depending on how much you need to configure each stage.
+
+<Tabs>
+  <Tab title="Single scalar">
+    Use a bare string when the source path maps to a single type with no extra configuration:
+
+    ```yaml
+    targets:
+      buildcharts.sln: build
+    ```
+  </Tab>
+  <Tab title="Single type with with">
+    Use a mapping when you need to pass additional configuration to the chart:
+
+    ```yaml
+    targets:
+      src/App/App.csproj:
+        type: docker
+        with:
+          base: mcr.microsoft.com/dotnet/runtime:10.0
+          tags: ["docker.io/example/app:${VERSION}-${COMMIT}"]
+    ```
+  </Tab>
+  <Tab title="Multiple types sharing with">
+    Pass a list to `type` when multiple stage types share the same `with` block:
+
+    ```yaml
+    targets:
+      src/App/App.csproj:
+        type: [build, test]
+        with:
+          base: mcr.microsoft.com/dotnet/sdk:10.0
+    ```
+  </Tab>
+  <Tab title="Sequence of entries">
+    Use a sequence when the same source path needs multiple types with different configurations:
+
+    ```yaml
+    targets:
+      src/App/App.csproj:
+        - type: build
+          with:
+            base: mcr.microsoft.com/dotnet/sdk:10.0
+        - type: docker
+          with:
+            base: mcr.microsoft.com/dotnet/runtime:10.0
+            tags: ["docker.io/example/app:${VERSION}-${COMMIT}"]
+    ```
+  </Tab>
+</Tabs>
+
+### `types`
+
+Optional type-level matrix expansion. Use `types.<type>.matrix` to expand every target of a given type across one or more axes:
+
+```yaml
+types:
+  docker:
+    matrix:
+      platform: ["linux/amd64", "linux/arm64"]
+```
+
+Every target of that type is expanded across the matrix axes. Each axis value is exposed to the chart as an uppercase snake case build arg. In this example, the generated Bake plan exposes `PLATFORM`.
+
+## `with` keys
+
+The schema allows free-form objects under `with`, but the current generator recognizes these keys:
+
+| Key | Effect |
+| --- | --- |
+| `base` | Adds a named `base` context using `docker-image://...` |
+| `tags` | Sets Bake tags for the generated target |
+| `dockerfile` | Overrides the default chart Dockerfile path |
+| `allow` | Sets BuildKit entitlements such as `network.host` |
+| `args` | Adds per-target build args |
+
+<Note>
+  `args` values can be strings or arrays. Array values are emitted as comma-separated strings in the generated HCL.
+
+  If you omit `dockerfile`, BuildCharts uses `./.buildcharts/<chart-name>/Dockerfile`.
+</Note>
+
+## Alias resolution
+
+Each target `type` must match an alias declared in `charts/buildcharts/Chart.yaml`. If you use `type: publish`, you must also have a chart dependency with `alias: publish` in your `Chart.yaml`.
+
+If a type has no matching alias, `buildcharts generate` fails with a validation error. See [Charts](/charts) for how to declare dependencies and aliases.
+
+## Related pages
+
+- [Charts](/charts)
+- [Plugins](/core-features/plugins)
+- [Generate](/core-features/generate)
+- [CLI reference](/reference/cli)

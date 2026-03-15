@@ -1,0 +1,116 @@
+---
+title: "Docker Bake"
+description: "How BuildCharts uses Docker Buildx Bake as the execution layer for generated build plans."
+---
+
+BuildCharts generates a `docker-bake.hcl` file because Docker Buildx Bake is the execution layer for the build plan.
+
+## What Bake is
+
+Docker describes Bake as a declarative way to define build configuration instead of rebuilding complex `docker build` commands from CLI flags on every run.
+
+In BuildCharts, the layers map like this:
+
+| Layer | Role |
+| --- | --- |
+| `build.yml` | Defines build intent |
+| `Chart.yaml` | Maps target types to OCI-hosted implementations |
+| `buildcharts generate` | Renders the final `docker-bake.hcl` |
+| `docker buildx bake` | Executes the generated plan |
+
+## Why BuildCharts uses Bake
+
+Bake fits BuildCharts well because it provides:
+
+<CardGroup cols={2}>
+  <Card title="Declarative configuration" icon="file-code">
+    Build configuration lives in a file instead of long CLI commands that need to be reconstructed on every run.
+  </Card>
+  <Card title="Parallel targets" icon="bolt">
+    Bake runs specified targets in parallel. A repository can have separate `build`, `test`, `nuget`, and `docker` targets that all run concurrently.
+  </Card>
+  <Card title="Shared configuration" icon="share-2">
+    Bake groups related targets and centralizes shared settings. BuildCharts uses this to emit common variables and target-level configuration without duplicating flags per step.
+  </Card>
+  <Card title="Docker-native interface" icon="docker">
+    Bake works the same locally and in CI, without requiring custom wrapper scripts.
+  </Card>
+</CardGroup>
+
+## Running the generated plan
+
+After generation, the runtime command is predictable:
+
+```bash
+buildcharts generate
+docker buildx bake --file .buildcharts/docker-bake.hcl
+```
+
+You can also target a specific generated stage:
+
+```bash
+docker buildx bake --file .buildcharts/docker-bake.hcl test
+```
+
+You do not need to manually reconstruct build arguments, output settings, or target wiring in scripts.
+
+## Inspecting the generated plan
+
+Bake supports several commands for inspecting build configuration and history:
+
+```bash
+# Print the resolved Bake configuration without running a build
+docker buildx bake --file .buildcharts/docker-bake.hcl --print
+
+# List all targets in the Bake file
+docker buildx bake --file .buildcharts/docker-bake.hcl --list
+
+# Inspect recent build history
+docker buildx history ls
+docker buildx history inspect
+```
+
+This makes it easier to inspect the generated plan and troubleshoot failures after execution.
+
+## Advanced Bake features
+
+Bake exposes first-class support for features that matter in BuildCharts:
+
+- **Outputs** — export build artifacts to the local filesystem or a registry
+- **Multi-platform builds** — combined with `types.*.matrix.platform` in `build.yml`
+- **Cache configuration** — cache imports and exports across runs
+- **Entitlements** — set BuildKit entitlements such as `network.host` via `with.allow`
+- **Target overrides** — use `--set` to override any target attribute at runtime
+- **Provenance and SBOM attestations** — attach supply-chain metadata to produced images
+
+## SBOM and provenance
+
+There are two related but separate concerns:
+
+- Securing the chart artifact itself — signing and policy verification are the main controls here. See [Charts](/charts).
+- Securing the images and outputs produced by the generated build — use Buildx attestations.
+
+For built images, use Buildx attestations to attach provenance and SBOM metadata. This fits BuildCharts well because the generated `docker-bake.hcl` is executed by Docker Buildx, which already supports provenance and SBOM attestations in the image build flow.
+
+## Docker documentation
+
+<CardGroup cols={2}>
+  <Card title="Bake overview" icon="book" href="https://docs.docker.com/build/bake/">
+    Introduction to Docker Buildx Bake.
+  </Card>
+  <Card title="Bake file reference" icon="file-text" href="https://docs.docker.com/build/bake/reference/">
+    Complete reference for all Bake file fields.
+  </Card>
+  <Card title="docker buildx bake CLI" icon="terminal" href="https://docs.docker.com/reference/cli/docker/buildx/bake/">
+    CLI reference for the bake command and its flags.
+  </Card>
+  <Card title="Mastering Bake" icon="graduation-cap" href="https://docs.docker.com/guides/bake/">
+    In-depth guide to Bake patterns and advanced usage.
+  </Card>
+</CardGroup>
+
+## Related pages
+
+- [Generate](/core-features/generate)
+- [Metadata (`build.yml`)](/core-features/metadata)
+- [Summary](/core-features/summary)

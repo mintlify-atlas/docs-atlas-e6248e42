@@ -1,0 +1,113 @@
+---
+title: "GitHub Actions"
+description: "Run BuildCharts in GitHub Actions with the generated workflow and Buildx Bake."
+---
+
+`buildcharts init` creates `.github/workflows/buildcharts.yml` when the Git remote in `.git/config` points to GitHub.
+
+## Generated workflow
+
+This is the workflow template the CLI generates:
+
+```yaml .github/workflows/buildcharts.yml
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up BuildCharts
+        uses: buildcharts/setup-action@v1
+
+      - name: Generate BuildCharts
+        uses: buildcharts/generate-action@v1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Docker build and test
+        uses: docker/bake-action@v6
+        with:
+          files: .buildcharts/docker-bake.hcl
+        env:
+          VERSION: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+```
+
+<Info>
+  - `buildcharts/setup-action@v1` installs the CLI.
+  - `buildcharts/generate-action@v1` generates `.buildcharts/docker-bake.hcl`.
+  - `docker/bake-action@v6` runs the generated plan.
+</Info>
+
+## Enable caching
+
+If you run builds frequently, configure a BuildKit cache backend to avoid redundant work. On GitHub Actions, `type=gha` is a common choice.
+
+Pass cache options through `set` on the generated `_common` target:
+
+```yaml
+- name: Docker build and test
+  uses: docker/bake-action@v6
+  with:
+    files: .buildcharts/docker-bake.hcl
+    set: |
+      _common.cache-from=type=gha,scope=buildcharts
+      _common.cache-to=type=gha,scope=buildcharts,mode=max
+  env:
+    VERSION: ${{ github.ref_name }}
+    COMMIT: ${{ github.sha }}
+```
+
+<Tip>
+  Read the [BuildKit cache backends documentation](https://docs.docker.com/build/cache/backends/) for other options, including registry-based caching for remote builders.
+</Tip>
+
+## Add a build summary
+
+`buildcharts summary` appends Markdown to `GITHUB_STEP_SUMMARY` when that environment variable is present. Add this step after Bake to see a job summary in the Actions UI:
+
+```yaml
+- name: Build summary
+  run: buildcharts summary
+```
+
+## Working with private registries
+
+`generate`, `update`, and `pull` read Docker registry credentials from `DOCKER_CONFIG` or the default Docker config file. If your charts live in a private OCI registry, sign in before the BuildCharts steps run.
+
+<CodeGroup>
+
+```yaml Sign in with docker/login-action
+- name: Log in to Docker Hub
+  uses: docker/login-action@v3
+  with:
+    username: ${{ secrets.DOCKERHUB_USERNAME }}
+    password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+- name: Set up BuildCharts
+  uses: buildcharts/setup-action@v1
+
+- name: Generate BuildCharts
+  uses: buildcharts/generate-action@v1
+```
+
+```yaml Sign in with a custom DOCKER_CONFIG
+- name: Write Docker config
+  run: |
+    mkdir -p ~/.docker
+    echo '${{ secrets.DOCKER_CONFIG_JSON }}' > ~/.docker/config.json
+
+- name: Set up BuildCharts
+  uses: buildcharts/setup-action@v1
+
+- name: Generate BuildCharts
+  uses: buildcharts/generate-action@v1
+```
+
+</CodeGroup>

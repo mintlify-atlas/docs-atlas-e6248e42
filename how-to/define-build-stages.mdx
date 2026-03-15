@@ -1,0 +1,132 @@
+---
+title: "Define build stages"
+description: "Model build, test, package, and image stages with BuildCharts target definitions."
+---
+
+Use `targets` in `build.yml` to describe the stages BuildCharts should generate. Each stage maps a source entry to a chart type, and BuildCharts validates and expands those definitions when you run `buildcharts generate`.
+
+## Start with one build stage
+
+Every `build.yml` must contain exactly one target with `type: build`. BuildCharts enforces this rule during `buildcharts generate`.
+
+```yaml build.yml
+targets:
+  buildcharts.sln:
+    type: build
+    with:
+      base: mcr.microsoft.com/dotnet/sdk:10.0
+```
+
+<Note>
+  `buildcharts generate` will fail if your `build.yml` contains zero or more than one `type: build` target.
+</Note>
+
+## Add more stages to a project
+
+A project can declare multiple stages by using a sequence under the same source key. Each entry in the sequence becomes a separate generated Bake target.
+
+```yaml build.yml
+targets:
+  src/App/App.csproj:
+    - type: build
+      with:
+        base: mcr.microsoft.com/dotnet/sdk:10.0
+    - type: test
+      with:
+        base: mcr.microsoft.com/dotnet/sdk:10.0
+    - type: docker
+      with:
+        base: mcr.microsoft.com/dotnet/runtime:10.0
+        tags: ["docker.io/example/app:${VERSION}-${COMMIT}"]
+```
+
+<Tip>
+  Each `type` value must match an alias defined in `charts/buildcharts/Chart.yaml`.
+</Tip>
+
+## Use built-in target variables
+
+Every generated target receives a small set of build args automatically — you do not need to declare them yourself.
+
+| Variable | Meaning |
+| --- | --- |
+| `BUILDCHARTS_SRC` | The target source path, for example `src/MyApp/MyApp.csproj` |
+| `BUILDCHARTS_TYPE` | The generated target type, for example `build` |
+
+For example, given this minimal target:
+
+```yaml build.yml
+targets:
+  src/MyApp/MyApp.csproj:
+    type: build
+```
+
+BuildCharts injects both variables into the generated Bake target. Charts can use them inside their Dockerfiles and build logic: `BUILDCHARTS_SRC` tells a chart which source entry it is building, and `BUILDCHARTS_TYPE` identifies the resolved stage type behind the chart alias.
+
+## Reuse one `with` block across multiple stages
+
+If two or more stages share the same configuration, pass a list to `type` instead of writing duplicate entries:
+
+```yaml build.yml
+targets:
+  src/App/App.csproj:
+    type: [build, test]
+    with:
+      base: mcr.microsoft.com/dotnet/sdk:10.0
+```
+
+BuildCharts expands this into two stage definitions internally, each receiving the same `with` block.
+
+## Pass stage-specific settings
+
+Use the `with` block to control how BuildCharts generates each target. The following keys are recognized:
+
+| Key | What it controls |
+| --- | --- |
+| `base` | Named `base` image context |
+| `tags` | Image tags for `docker` stages |
+| `dockerfile` | Override the chart Dockerfile path |
+| `allow` | BuildKit entitlements |
+| `args` | Build args passed into the chart |
+
+Here is an example that uses several of these keys together:
+
+```yaml build.yml
+targets:
+  src/Library/Library.csproj:
+    - type: nuget
+      with:
+        args:
+          SOURCELINK_STRICT: 0
+    - type: docker
+      with:
+        base: mcr.microsoft.com/dotnet/runtime:10.0
+        dockerfile: ./Dockerfile
+        allow: ["network.host"]
+        tags: ["docker.io/example/library:${VERSION}-${COMMIT}"]
+```
+
+## Expand a stage with a matrix
+
+Use the top-level `types` key when every target of a given type should fan out across a matrix. This is useful for multi-platform Docker image builds.
+
+```yaml build.yml
+types:
+  docker:
+    matrix:
+      platform: ["linux/amd64", "linux/arm64"]
+```
+
+BuildCharts exposes `PLATFORM` as a build arg in each generated Bake target for that type, so your chart Dockerfile can consume it directly.
+
+<Steps>
+  <Step title="Declare the matrix under `types`">
+    Add the `types` key at the top level of `build.yml` and specify the `matrix` values for the stage type you want to fan out.
+  </Step>
+  <Step title="Run `buildcharts generate`">
+    BuildCharts creates one Bake target per matrix value and injects `PLATFORM` as a build arg into each.
+  </Step>
+  <Step title="Consume `PLATFORM` in your Dockerfile">
+    Reference the `PLATFORM` arg inside the relevant chart Dockerfile to vary behavior per platform.
+  </Step>
+</Steps>

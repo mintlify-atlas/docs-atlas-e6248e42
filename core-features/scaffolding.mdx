@@ -1,0 +1,127 @@
+---
+title: "Scaffolding"
+description: "Use buildcharts init to generate starter build metadata from your repository."
+---
+
+`buildcharts init` inspects your repository, infers a reasonable starting build model, and writes the metadata files you need to run `buildcharts generate`.
+
+## What scaffolding does
+
+Scaffolding is the step where BuildCharts reads your repository shape and produces a starter configuration. The goal is to avoid starting from an empty file.
+
+At a high level, `buildcharts init`:
+
+<Steps>
+  <Step title="Detects your repository type">
+    BuildCharts looks for recognizable project files to determine which language and build toolchain the repository uses.
+  </Step>
+  <Step title="Infers the target types you need">
+    Based on the detected project files, BuildCharts maps each project to a build stage type such as `build`, `test`, `nuget`, or `docker`.
+  </Step>
+  <Step title="Writes build.yml">
+    BuildCharts writes a starter `build.yml` at the repository root with the inferred targets and variables.
+  </Step>
+  <Step title="Writes Chart.yaml">
+    BuildCharts writes `charts/buildcharts/Chart.yaml` with the default alias-to-chart mappings for your detected project types.
+  </Step>
+  <Step title="Generates a GitHub Actions workflow">
+    When the repository remote points to GitHub, BuildCharts also writes `.github/workflows/buildcharts.yml`.
+  </Step>
+</Steps>
+
+<Note>
+  The current implementation supports .NET repositories only. Scaffolding for other repository types is not yet available.
+</Note>
+
+## .NET detection
+
+Scaffolding is file-type driven. BuildCharts identifies a .NET repository by looking for a `.sln` or `.slnx` file.
+
+Once it confirms you have a .NET solution, it inspects `.csproj` files to infer additional stage types:
+
+| What BuildCharts detects | How it detects it |
+| --- | --- |
+| Test projects | Common test package references: `Microsoft.NET.Test.Sdk`, `xunit`, `nunit` |
+| NuGet package projects | Package metadata: `<PackageId>` or `<GeneratePackageOnBuild>true</GeneratePackageOnBuild>` |
+| Docker targets | A `Dockerfile` in the project folder |
+| .NET SDK version | `global.json` or target frameworks in `.csproj` |
+
+Generated stages are based on the [buildcharts/dotnet](https://github.com/buildcharts/charts/tree/main/dotnet) chart set.
+
+## What it creates
+
+For a supported .NET repository, `buildcharts init` creates:
+
+```text
+build.yml
+charts/buildcharts/Chart.yaml
+.github/workflows/buildcharts.yml   # only when the remote points to GitHub
+```
+
+### Generated `build.yml`
+
+The scaffolded `build.yml` includes:
+- `version: v1beta`
+- `VERSION` and `COMMIT` variables
+- One `build` target for the solution
+- Additional `test`, `nuget`, or `docker` targets when matching projects are found
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/eddietisma/buildcharts/main/schemas/v1beta.json
+version: v1beta
+
+variables:
+  - VERSION: "1.0.0-local"
+  - COMMIT: ""
+
+targets:
+  buildcharts.sln: build
+  src/Tests/Tests.csproj:
+    type: test
+    with:
+      base: mcr.microsoft.com/dotnet/sdk:10.0
+```
+
+### Generated `Chart.yaml`
+
+The scaffolded `Chart.yaml` maps default aliases to OCI-hosted charts. Each detected stage type gets a dependency entry:
+
+```yaml
+apiVersion: v2
+name: buildcharts
+version: 0.0.1
+description: A meta-chart to define build pipeline targets and templates
+type: application
+
+dependencies:
+  - name: dotnet-build
+    alias: build
+    version: 0.0.1
+    repository: oci://registry-1.docker.io/buildcharts
+
+  - name: dotnet-test
+    alias: test
+    version: 0.0.1
+    repository: oci://registry-1.docker.io/buildcharts
+```
+
+### Generated GitHub Actions workflow
+
+When the repository remote points to GitHub, BuildCharts writes `.github/workflows/buildcharts.yml` with a starter workflow that runs `buildcharts generate`, executes the Bake plan, and calls `buildcharts summary`.
+
+## Typical flow after scaffolding
+
+```bash
+buildcharts init
+buildcharts update
+buildcharts generate
+docker buildx bake --file .buildcharts/docker-bake.hcl
+```
+
+Run `buildcharts update` after `init` to resolve chart digests and write `Chart.lock` before you generate for the first time.
+
+## Related pages
+
+- [Install](/install)
+- [Quickstart](/quickstart)
+- [CLI reference](/reference/cli)
